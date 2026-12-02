@@ -1,19 +1,54 @@
-import Database from 'better-sqlite3';import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
-const base=fileURLToPath(new URL('..',import.meta.url));
-export const dbFile=path.resolve(base,process.env.DATABASE_PATH||'./data/forceone.db');
-fs.mkdirSync(path.dirname(dbFile),{recursive:true});
-export const db=new Database(dbFile);db.pragma('journal_mode = WAL');db.pragma('foreign_keys = ON');
-db.exec(`
-create table if not exists admins(id integer primary key autoincrement,email text unique not null,password_hash text not null);
-create table if not exists settings(key text primary key,value text not null default '{}');
-create table if not exists meta(key text primary key,value text);
-create table if not exists media(id text primary key,kind text not null check(kind in('image','video')),source text not null default 'upload',
-  category text not null default 'OTHERS',title text not null default '',description text not null default '',url text not null,thumb_url text,key text,thumb_key text,
-  featured integer not null default 0,sort_order integer not null default 0,width integer,height integer,created_at text not null default (datetime('now')));
-create index if not exists media_kind_idx on media(kind,category);
-create table if not exists items(id text primary key,type text not null,data text not null default '{}',created_at text not null default (datetime('now')));
-create index if not exists items_type_idx on items(type);`);
-export const all=(sql,...p)=>db.prepare(sql).all(...p);
-export const get=(sql,...p)=>db.prepare(sql).get(...p);
-export const run=(sql,...p)=>db.prepare(sql).run(...p);
-export const tx=fn=>db.transaction(fn)();
+import pg from 'pg';
+import { AsyncLocalStorage } from 'async_hooks';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const { Pool } = pg;
+
+let pool = null;
+const txStore = new AsyncLocalStorage();
+
+export function getPool() {
+  if (pool) return pool;
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is not set. Add your Neon PostgreSQL connection string to backend/.env');
+  }
+  const isLocal = /localhost|127\.0\.0\.1/i.test(connectionString) && !/sslmode=require/i.test(connectionString);
+  pool = new Pool({
+    connectionString,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+  });
+  return pool;
+}
+
+const runner = () => txStore.getStore() || getPool();
+
+export const all = async (sql, ...p) => (await runner().query(sql, p)).rows;
+export const get = async (sql, ...p) => (await runner().query(sql, p)).rows[0] || null;
+export const run = async (sql, ...p) => {
+  const res = await runner().query(sql, p);
+  return { changes: res.rowCount, rowCount: res.rowCount };
+};
+
+export async function tx(fn) {
+  const existing = txStore.getStore();
+  if (existing) return fn();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await txStore.run(client, fn);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function initDb() {
+  const schema = fs.readFileSync(fileURLToPath(new URL('./schema.sql', import.meta.url)), 'utf8');
+  await getPool().query(schema);
+}

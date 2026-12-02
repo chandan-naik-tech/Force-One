@@ -3,7 +3,7 @@
 ```
 force-one/
 ├─ start.js · start.bat · start.sh   ← one-command launcher
-├─ backend/    Node + Express API, SQLite database, media storage (.env lives here)
+├─ backend/    Node + Express API, Neon PostgreSQL database, media storage (.env lives here)
 └─ frontend/   React + Vite + Tailwind + Framer Motion           (.env lives here)
 ```
 
@@ -16,14 +16,14 @@ Needs only [Node 20+](https://nodejs.org).
 | Mac / Linux | `./start.sh` |
 | Any | `node start.js` |
 
-First run installs dependencies, creates `backend/.env`, creates the SQLite database (pre-filled with the Force One data) and opens the site.
+First run installs dependencies, creates `backend/.env`, connects to Neon PostgreSQL (creating tables and pre-filling the Force One data automatically) and opens the site.
 The terminal then prints a **connection summary** (website, admin URL, database, storage status). `Ctrl+C` stops everything.
 Production-style run (backend serves the built site on one port): `node start.js --prod`.
 
 Admin: `/admin` — email and password are `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `backend/.env` (change them).
 
 ## Configuration
-- `backend/.env` — `DATABASE_PATH` (SQLite file), JWT secret, admin login, storage (S3). Template: `backend/.env.example`.
+- `backend/.env` — `DATABASE_URL` (Neon PostgreSQL connection string), JWT secret, admin login, storage (S3). Template: `backend/.env.example`.
 - `frontend/.env` — `VITE_API_TARGET`, where the dev server forwards `/api` and `/uploads`.
 
 ## Storage
@@ -31,8 +31,8 @@ All images and videos are located in `frontend/public/uploads/` so they are bund
 Videos upload straight from the browser to the bucket, so add a CORS rule: origins = your site, methods = `PUT`, headers = `*`.
 
 ## Deploy
-Any Node host with a **persistent disk**: `npm run build`, then `npm run serve` with the `backend/.env` values as environment variables (`NODE_ENV=production`).
-Point `DATABASE_PATH` at the persistent disk (e.g. `/data/forceone.db`) so the database survives redeploys, and back that file up — it is your whole site's content. Express serves the built frontend, so there is a single origin and no CORS.
+Any Node host (e.g. Render, Railway, Fly.io): set `DATABASE_URL` to your **Neon PostgreSQL** connection string and configure the rest of the `backend/.env` values as environment variables (`NODE_ENV=production`), then run `npm run build` and `npm run serve`.
+On startup, the backend automatically initializes the PostgreSQL schema and seeds all Force One data if the database is empty. Express serves the built frontend, so there is a single origin and no CORS.
 
 ## Logo
 `frontend/public/logo.png` is the default badge (loader, nav, footer, page transitions, tilt badge). Admin → Settings can upload a replacement.

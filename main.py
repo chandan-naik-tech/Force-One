@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Force One - one-command launcher (Python).
 
-The site itself runs on Node (React + Vite frontend, Express + SQLite backend).
+The site itself runs on Node (React + Vite frontend, Express + Neon PostgreSQL backend).
 This file just checks that Node is installed and then hands over to start.js,
 which creates backend/.env, installs dependencies and starts everything.
 

@@ -2,7 +2,7 @@
 /**
  * One-command launcher:  node start.js   (or start.bat / ./start.sh)
  *  1. creates backend/.env if missing   2. installs dependencies on first run
- *  3. starts backend (SQLite database is created automatically) + frontend and prints a connection summary
+ *  3. starts backend (Neon PostgreSQL schema & seed data are applied automatically) + frontend and prints a connection summary
  * Flags: --no-open (don't open the browser)  --prod (build the frontend and serve everything from the backend on :PORT)
  */
 import {spawn,spawnSync} from 'child_process';import fs from 'fs';import path from 'path';import crypto from 'crypto';import http from 'http';import {fileURLToPath} from 'url';
@@ -25,6 +25,7 @@ if(!fs.existsSync(envFile)){if(!fs.existsSync(example))die('backend/.env.example
 const env=Object.fromEntries(fs.readFileSync(envFile,'utf8').split(/\r?\n/).filter(l=>/^\s*[A-Z_0-9]+\s*=/.test(l)).map(l=>{const i=l.indexOf('=');return[l.slice(0,i).trim(),l.slice(i+1).trim()]}));
 const PORT=+env.PORT||4000;
 if(!env.JWT_SECRET||env.JWT_SECRET.length<24)die('Set JWT_SECRET (24+ characters) in backend/.env');
+if(!env.DATABASE_URL)die('Set DATABASE_URL (your Neon PostgreSQL connection string) in backend/.env');
 
 // 2) dependencies
 for(const[name,dir]of[['backend',be],['frontend',fe]])if(!fs.existsSync(path.join(dir,'node_modules'))){say(`Installing ${name} dependencies (first run only)…`);
@@ -48,7 +49,7 @@ ${green('✔')} ${bold('Force One is running')}
   Admin     ${bold(siteUrl+'/admin')}   ${dim(`${env.ADMIN_EMAIL||'(see .env)'} · password from backend/.env`)}
   API       http://localhost:${PORT}/api/health
 
-  Database  ${green('connected')}  ${dim(`SQLite · backend/${(env.DATABASE_PATH||'./data/forceone.db').replace(/^\.\//,'')}`)}
+  Database  ${green('connected')}  ${dim('Neon PostgreSQL')}
   Storage   ${cloud?green('cloud bucket'):'frontend/public/uploads'}  ${dim(cloud?env.S3_BUCKET:'served directly by frontend and backend')}
 
   ${dim('Press Ctrl+C to stop everything.')}
