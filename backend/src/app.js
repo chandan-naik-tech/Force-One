@@ -7,7 +7,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { initDb, get } from './db.js';
 import { seedIfEmpty } from './seed.js';
-import { isLocal, uploadDir, legacyUploadDir } from './storage.js';
+import { isLocal, isDbStorage, uploadDir, legacyUploadDir } from './storage.js';
 import auth from './auth.js';
 import media from './media.js';
 import content from './content.js';
@@ -43,7 +43,7 @@ app.get('/api/health', async (req, res) => {
   res.status(db ? 200 : 503).json({
     ok: db,
     database: db ? 'neon-postgresql' : false,
-    storage: isLocal ? 'local-disk' : 'cloud-s3',
+    storage: !isLocal ? 'cloud-s3' : isDbStorage ? 'neon-db' : 'local-disk',
   });
 });
 

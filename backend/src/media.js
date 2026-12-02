@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { all, get, run, tx } from './db.js';
 import { requireAuth } from './auth.js';
-import { put, remove, presign, isLocal, localPath } from './storage.js';
+import { put, remove, presign, isLocal, isDbStorage, localPath } from './storage.js';
 import { wrap } from './util.js';
 
 const r = Router();
@@ -22,6 +22,39 @@ const upload = multer({
 const VIDEO = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'model/gltf-binary': 'glb' };
 const out = m => m && { ...m, featured: !!m.featured };
 const FIRST = k => `(select coalesce(min(sort_order),0)-1 from media where kind='${k}')`;
+
+r.get(
+  '/blob/:dir/:file',
+  wrap(async (req, res) => {
+    const key = `${req.params.dir}/${req.params.file}`;
+    if (!/^(images|videos|models)\/[\w.-]+$/.test(key)) {
+      return res.status(400).json({ error: 'Invalid file key' });
+    }
+    const row = await get('select content_type, data from media_blobs where key=$1', key);
+    if (!row) return res.status(404).end();
+    const buf = row.data;
+    res.set('Content-Type', row.content_type);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('Accept-Ranges', 'bytes');
+    const range = req.headers.range;
+    if (range) {
+      const m = range.match(/bytes=(\d+)-(\d*)/);
+      if (m) {
+        const start = parseInt(m[1], 10);
+        const end = m[2] ? Math.min(parseInt(m[2], 10), buf.length - 1) : buf.length - 1;
+        if (start >= buf.length || start > end) {
+          return res.status(416).set('Content-Range', `bytes */${buf.length}`).end();
+        }
+        res.status(206);
+        res.set('Content-Range', `bytes ${start}-${end}/${buf.length}`);
+        res.set('Content-Length', String(end - start + 1));
+        return res.send(buf.subarray(start, end + 1));
+      }
+    }
+    res.set('Content-Length', String(buf.length));
+    res.send(buf);
+  })
+);
 
 r.get(
   '/',
@@ -94,18 +127,28 @@ r.post(
 );
 
 if (isLocal) {
-  r.put('/local/:dir/:file', requireAuth, (req, res, next) => {
-    const key = `${req.params.dir}/${req.params.file}`;
-    if (!/^(videos|models)\/[\w-]+\.(mp4|webm|mov|glb)$/.test(key)) {
-      return res.status(400).json({ error: 'Invalid file name' });
-    }
-    const p = localPath(key);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    const w = fs.createWriteStream(p);
-    req.pipe(w);
-    w.on('finish', () => res.json({ ok: true }));
-    w.on('error', next);
-  });
+  r.put(
+    '/local/:dir/:file',
+    requireAuth,
+    wrap(async (req, res, next) => {
+      const key = `${req.params.dir}/${req.params.file}`;
+      if (!/^(videos|models)\/[\w-]+\.(mp4|webm|mov|glb)$/.test(key)) {
+        return res.status(400).json({ error: 'Invalid file name' });
+      }
+      if (isDbStorage) {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        await put(key, Buffer.concat(chunks), req.headers['content-type'] || 'application/octet-stream');
+        return res.json({ ok: true });
+      }
+      const p = localPath(key);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      const w = fs.createWriteStream(p);
+      req.pipe(w);
+      w.on('finish', () => res.json({ ok: true }));
+      w.on('error', next);
+    })
+  );
 }
 
 r.post(

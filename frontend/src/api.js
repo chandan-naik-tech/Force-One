@@ -23,7 +23,7 @@ async function j(m,p,b){
 export const api={get:p=>j('GET',p),post:(p,b)=>j('POST',p,b||{}),put:(p,b)=>j('PUT',p,b),patch:(p,b)=>j('PATCH',p,b),del:p=>j('DELETE',p)};
 const xhr=(url,method,body,headers,onProgress)=>new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open(method,url);x.withCredentials=url.startsWith('/api');
   Object.entries(headers||{}).forEach(([k,v])=>x.setRequestHeader(k,v));x.upload.onprogress=e=>e.lengthComputable&&onProgress?.(e.loaded/e.total);
-  x.onload=()=>x.status<300?res(safe(x.responseText)||{}):rej(new Error((safe(x.responseText)||{}).error||'Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Network error — check your connection and storage CORS settings'));x.send(body)});
+  x.onload=()=>x.status<300?res(safe(x.responseText)||{}):rej(new Error((safe(x.responseText)||{}).error||(x.status===413?'File exceeds the 4.5 MB serverless upload limit — use a YouTube link or S3_* cloud storage':'Upload failed ('+x.status+')')));x.onerror=()=>rej(new Error('Network error — check your connection and storage CORS settings'));x.send(body)});
 
 async function shrinkImageIfLarge(file){
   if(file.size<=3.5*1024*1024||!/^image\/(jpeg|png|webp)$/i.test(file.type))return file;

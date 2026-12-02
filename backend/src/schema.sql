@@ -35,6 +35,13 @@ create table if not exists media(
 alter table media add column if not exists seq bigserial;
 create index if not exists media_kind_idx on media(kind, category);
 
+create table if not exists media_blobs(
+  key text primary key,
+  content_type text not null,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists items(
   id text primary key default gen_random_uuid()::text,
   type text not null check (type in ('journey','memory','feature','service','variant')),
