@@ -24,9 +24,24 @@ export const api={get:p=>j('GET',p),post:(p,b)=>j('POST',p,b||{}),put:(p,b)=>j('
 const xhr=(url,method,body,headers,onProgress)=>new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open(method,url);x.withCredentials=url.startsWith('/api');
   Object.entries(headers||{}).forEach(([k,v])=>x.setRequestHeader(k,v));x.upload.onprogress=e=>e.lengthComputable&&onProgress?.(e.loaded/e.total);
   x.onload=()=>x.status<300?res(safe(x.responseText)||{}):rej(new Error((safe(x.responseText)||{}).error||'Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Network error — check your connection and storage CORS settings'));x.send(body)});
+
+async function shrinkImageIfLarge(file){
+  if(file.size<=3.5*1024*1024||!/^image\/(jpeg|png|webp)$/i.test(file.type))return file;
+  try{
+    const bmp=await createImageBitmap(file);
+    const scale=Math.min(1,2400/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close?.();
+    const blob=await new Promise(r=>c.toBlob(r,'image/webp',0.86));
+    if(blob&&blob.size<file.size)return new File([blob],file.name.replace(/\.[^.]+$/,'.webp'),{type:'image/webp'});
+  }catch{}
+  return file;
+}
+
 /** Uploads an image (via server, optimised) or a video (direct to bucket). Returns the saved media row, or {url} when save=false. */
 export async function uploadFile(file,{category='OTHERS',onProgress,save=true}={}){
   if(file.type.startsWith('video/')){const{url,publicUrl,key}=await api.post('/media/presign',{filename:file.name,type:file.type});
     await xhr(url,'PUT',file,{'Content-Type':file.type},onProgress);if(!save)return{url:publicUrl};
     return api.post('/media',{source:'upload',url:publicUrl,key,category,title:file.name.replace(/\.[^.]+$/,'')})}
-  const fd=new FormData();fd.append('category',category);fd.append('files',file);return(await xhr('/api/media/images','POST',fd,{},onProgress)).items[0]}
+  const ready=await shrinkImageIfLarge(file);
+  const fd=new FormData();fd.append('category',category);fd.append('files',ready);return(await xhr('/api/media/images','POST',fd,{},onProgress)).items[0]}
