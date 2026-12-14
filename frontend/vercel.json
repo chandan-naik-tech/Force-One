@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/((?!api/|uploads/|assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|uploads/|assets/|sitemap\\.xml|robots\\.txt|google9a68ea8901b88d9b\\.html).*)", "destination": "/index.html" }
   ]
 }

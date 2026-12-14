@@ -13,6 +13,18 @@
   },
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/robots.txt",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/api/(.*)",
       "destination": {
         "service": "backend"

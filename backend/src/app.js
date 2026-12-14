@@ -11,6 +11,7 @@ import { isLocal, isDbStorage, uploadDir, legacyUploadDir } from './storage.js';
 import auth from './auth.js';
 import media from './media.js';
 import content from './content.js';
+import { createSeoRouter } from './seo.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -70,6 +71,7 @@ app.use('/api/auth', auth.router);
 app.use('/api/media', media);
 app.use('/api', content);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+app.use(createSeoRouter({ ensureReady }));
 
 if (!process.env.VERCEL) {
   const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
